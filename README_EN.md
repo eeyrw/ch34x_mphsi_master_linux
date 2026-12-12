@@ -539,6 +539,29 @@ MODULE_LICENSE("GPL");
 
 This driver supports **CH347F**, **CH339W**, **CH9341C**, **CH341 (Mode 1)**, and **CH347T (Mode 1)**.
 
+## 4 Automatic rebuild after kernel updates (DKMS)
 
+This is an out-of-tree module. A `.ko` installed with `make install` belongs to the
+running kernel only; after a kernel update it is not rebuilt automatically and the
+new kernel refuses to load it because of the vermagic mismatch. Use DKMS:
+
+```bash
+sudo apt install dkms
+cd ch34x_mphsi_master_linux
+sudo dkms add .
+sudo dkms install ch34x_mphsi_master/1.0.0
+```
+
+DKMS then rebuilds and installs the module for every new kernel. Check status:
+
+```bash
+dkms status
+```
+
+Uninstall:
+
+```bash
+sudo dkms remove ch34x_mphsi_master/1.0.0 --all
+```
 
 For technical support, contact: **tech@wch.cn**

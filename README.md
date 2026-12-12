@@ -592,6 +592,28 @@ MODULE_LICENSE("GPL");
 
 **该驱动支持 CH347F，CH339W，CH9341C，CH341 的模式1 ，CH347T 的 模式1**
 
+## 4 内核升级后自动重编译（DKMS）
 
+该驱动是内核外模块（out-of-tree）。用 `make install` 安装的 `.ko` 只属于当前内核，
+内核升级后不会自动重编译，新内核会因为 vermagic 不匹配而无法加载。推荐用 DKMS：
+
+```bash
+sudo apt install dkms
+cd ch34x_mphsi_master_linux
+sudo dkms add .
+sudo dkms install ch34x_mphsi_master/1.0.0
+```
+
+之后每次内核升级，DKMS 会自动为新内核编译并安装模块。查看状态：
+
+```bash
+dkms status
+```
+
+卸载：
+
+```bash
+sudo dkms remove ch34x_mphsi_master/1.0.0 --all
+```
 
 有技术问题，可以发邮件至技术邮箱: tech@wch.cn
