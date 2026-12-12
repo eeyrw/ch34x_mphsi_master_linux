@@ -15,7 +15,7 @@
 #include "ch34x_mphsi.h"
 
 #define SPI_AUTOPROBE
-#undef SPI_AUTOPROBE
+/* #undef SPI_AUTOPROBE */
 
 #define SPI_MEDIUM_SPEED
 
@@ -2085,6 +2085,59 @@ out:
 	return ret;
 }
 
+/*
+ * Create a SPI slave that is meant to be bound to the "spidev" driver.
+ *
+ * spi_new_device() only fills in the modalias.  Since Linux 5.15 spidev no
+ * longer advertises a generic "spidev" id in its id_table, and since Linux
+ * 7.0 the SPI core only binds a device to a driver whose name matches the
+ * device's driver_override.  The device was therefore registered on the bus
+ * but never bound, so no /dev/spidevX.Y appeared.
+ *
+ * Build the device in two steps and install the driver_override before
+ * spi_add_device() so the probe happens with the override already set.
+ */
+static struct spi_device *ch34x_spi_new_spidev(struct spi_controller *ctlr,
+					       const struct spi_board_info *info)
+{
+	struct spi_device *spi;
+	int ret = 0;
+
+	spi = spi_alloc_device(ctlr);
+	if (!spi)
+		return NULL;
+
+	spi->max_speed_hz = info->max_speed_hz;
+	spi->mode = info->mode;
+	spi->irq = info->irq;
+	strscpy(spi->modalias, info->modalias, sizeof(spi->modalias));
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+	spi_set_chipselect(spi, 0, info->chip_select);
+	spi->cs_index_mask = BIT(0);
+#else
+	spi->chip_select = info->chip_select;
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+	ret = device_set_driver_override(&spi->dev, info->modalias);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0)
+	ret = driver_set_override(&spi->dev, &spi->driver_override,
+				  info->modalias, strlen(info->modalias));
+#endif
+	if (ret) {
+		spi_dev_put(spi);
+		return NULL;
+	}
+
+	if (spi_add_device(spi) < 0) {
+		spi_dev_put(spi);
+		return NULL;
+	}
+
+	return spi;
+}
+
 int ch34x_spi_probe(struct ch34x_device *ch34x_dev)
 {
 	int result;
@@ -2249,7 +2302,7 @@ int ch34x_spi_probe(struct ch34x_device *ch34x_dev)
 
 	/* Create and register a new SPI device */
 	ch34x_dev->slaves[0] =
-		spi_new_device(ch34x_dev->master, &ch34x_spi_slaves[0]);
+		ch34x_spi_new_spidev(ch34x_dev->master, &ch34x_spi_slaves[0]);
 	if (ch34x_dev->slaves[0]) {
 		DEV_INFO(CH34X_USBDEV, "SPI device spi%d.%d created",
 			 ch34x_spi_slaves[0].bus_num,
